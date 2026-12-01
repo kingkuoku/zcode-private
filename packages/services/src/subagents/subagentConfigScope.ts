@@ -193,12 +193,18 @@ export function createSubagentConfigScope<T>(options: {
         replaceRequested = false;
         const { path: nextAnchor, stats } = await findAnchor();
         if (disposed) return;
+        // Bugfix: ext4 等文件系统会立即复用刚删除目录的 inode 号，仅比较 (dev, ino) 会把
+        // "删除后同名重建" 误判为同一目录，导致旧 watcher 的 inode 已失效却从不关闭重建
+        // （上游基线在 inode 复用机器上稳定复现 subagentRuntimeConfig 用例失败）。
+        // birthtimeMs 只在目录重建时变化、不随内容写入改变，作为补充身份信号；
+        // 不支持 crtime 的文件系统两侧同为 0，退化为既有 dev/ino 判定，无回归。
         if (
           watcher &&
           anchor === nextAnchor &&
           !force &&
           anchorStats?.dev === stats.dev &&
-          anchorStats.ino === stats.ino
+          anchorStats.ino === stats.ino &&
+          anchorStats.birthtimeMs === stats.birthtimeMs
         )
           continue;
         const previous = watcher;
