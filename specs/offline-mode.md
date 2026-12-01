@@ -68,6 +68,7 @@ GUI 开关（规则 7）
 
 - Electron webRequest 只覆盖 Chromium 侧流量；Agent 子进程的 Node 出网靠共享 endpoint 解析收敛，绕过工具类的硬编码 URL 不在拦截面内（新增出网点必须走 `@zcode/shared` endpoint 解析）。
 - 本地 P2P relay 绑定局域网属独立安全议题，不在本 spec 范围。
+- v4.0.0 变基说明：上游 v4 重构远控架构（web-remote-relay/V2 协议 + JWT 注册）后，v3 代本地 P2P relay/WebRTC 实现未随变基入主，移植另立任务。期间离线模式 `relayWsUrl` 仍恒为 `local://p2p` 占位（不回连官网中继），但手机远控在占位地址上连接失败——这是有意的功能缺口，不是策略泄漏。
 - relaunch 不得传播 bootstrap 注入的开关 env：`relaunchDesktopApp()` 在拉起子进程前把 `ZCODE_OFFLINE_ALLOW_OFFICIAL_API` 还原为真实启动值（启动未显式设置则删除、显式设置则保留），否则子进程会把注入值误判为"用户显式启动 env"而永久 `envLocked` 禁用 GUI 开关。
 - AppImage 形态的重启必须经 `relaunchDesktopApp()`，且**不能用 `app.relaunch()`**：它经 Chromium `base::LaunchApp` 给子进程置 `PR_SET_NO_NEW_PRIVS=1`，而 AppImage 依赖 setuid 的 `fusermount` 做 FUSE 挂载，`no_new_privs` 阻止提权 → 重启实例 "Cannot mount AppImage" 在 Electron 启动前秒退（实测：主进程 `NoNewPrivs=0`、relaunch 子进程 `=1`、无挂载目录、无同步 crash-capture 日志）。`relaunchDesktopApp()` 对 AppImage 改用 Node `child_process.spawn(APPIMAGE, …, {detached})`（普通 fork/exec 继承主进程 `NoNewPrivs=0`，fusermount 可正常挂载），并在拉起前 `releaseSingleInstanceLock()` 避免新实例抢锁时旧实例仍持有；非 AppImage 形态保持 `app.relaunch()`。同时 AppImage 的 `process.execPath` 在临时挂载点内、退出即卸载，重启目标必须指回 `APPIMAGE` 本体路径。
 
