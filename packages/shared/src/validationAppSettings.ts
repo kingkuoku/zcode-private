@@ -617,6 +617,8 @@ const appSettingsObjectSchema = z.object({
   webRemoteControlExternalRelayDevice: webRemoteControlExternalRelayDeviceSchema.optional(),
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
   zcodeEndpointOrigin: zcodeEndpointOriginSchema.optional(),
+  // 不设 default：缺失表示用户从未拨动 GUI 开关，启动注入据此区分"默认关"与"显式关"。
+  offlineAllowOfficialApi: z.boolean().optional(),
 });
 
 export const appSettingsSchema = z.preprocess(
@@ -736,4 +738,5 @@ export const appSettingsPatchSchema = z.object({
   webRemoteControlExternalRelayDevice: webRemoteControlExternalRelayDeviceSchema.optional(),
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
   zcodeEndpointOrigin: zcodeEndpointOriginSchema.optional(),
+  offlineAllowOfficialApi: z.boolean().optional(),
 });

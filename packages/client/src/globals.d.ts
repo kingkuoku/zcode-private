@@ -32,6 +32,7 @@ import type {
   ApplicationIconInfo,
   ApplicationIconRequest,
   Locale,
+  OfflineOfficialApiState,
   WebRemoteControlContext,
   WebRemoteControlReconnectWorkspaceRequest,
   WebRemoteControlReconnectWorkspaceResult,
@@ -368,6 +369,10 @@ declare global {
       }>;
       /** 写入“自动下载并安装更新”偏好 */
       setAutoDownloadAndInstallUpdates?(enabled: boolean): Promise<void>;
+      /** 读取离线官网 API 开关生效态（登录界面 GUI 开关） */
+      getOfflineOfficialApiState?(): Promise<OfflineOfficialApiState>;
+      /** 写入离线官网 API 开关，main 持久化后重启应用生效 */
+      setOfflineOfficialApiAllowed?(enabled: boolean): Promise<void>;
       /** 跳过当前已发现的更新版本 */
       skipUpdateVersion?(version: string): Promise<void>;
       /** 注册应用语言变化，返回 disposer */

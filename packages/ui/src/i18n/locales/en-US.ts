@@ -1949,6 +1949,17 @@ const enUS: Record<string, string> = {
   "login.oauth.loginFailure": "Login failed, please try again",
   "login.oauth.cancel": "Cancel",
   "login.oauth.retry": "Retry login",
+  "login.offline.officialApi.label": "Allow official API access",
+  "login.offline.officialApi.description":
+    "For account sign-in, free token claims and subscription models. Telemetry and data uploads stay disabled. The app restarts after switching.",
+  "login.offline.officialApi.envLocked":
+    "Controlled by the ZCODE_OFFLINE_ALLOW_OFFICIAL_API launch environment variable. Change the launch configuration to modify it.",
+  "login.offline.officialApi.confirmTitle": "Restart required to switch official access",
+  "login.offline.officialApi.confirmEnableDescription":
+    "After restart, Z.ai official connections are allowed for account sign-in, campaign token claims and Z.ai subscription models. Telemetry and data uploads remain disabled.",
+  "login.offline.officialApi.confirmDisableDescription":
+    "After restart, strict offline mode is restored and official connections are blocked. Official account sign-in, campaign tokens and official subscription models become unavailable.",
+  "login.offline.officialApi.confirmRestart": "Restart app",
   "login.expired.title": "Your session has expired",
   "login.expired.description": "To keep your account secure, please sign in again.",
   "login.expired.action": "Sign in again",
@@ -3264,6 +3275,8 @@ const enUS: Record<string, string> = {
     "The mobile connection did not recover in time, so Web remote control cannot keep syncing yet.",
   "webRemoteControl.failure.relayUnavailable":
     "The external relay connection is unavailable. Make sure desktop is online, then try again.",
+  "webRemoteControl.failure.webrtcFailed":
+    "Failed to establish the WebRTC direct connection. Rescan the QR code and make sure the phone answer was pasted back to desktop.",
   "webRemoteControl.failure.unsupportedAction":
     "Web remote control mode can only open workspaces that are already open in the current desktop window.",
   "webRemoteControl.failure.unexpectedError":

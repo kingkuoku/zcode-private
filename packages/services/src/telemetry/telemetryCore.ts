@@ -5,6 +5,7 @@ import {
   ZCODE_ENV,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
   buildZCodeSourceHeadersFromContext,
+  isOfflineMode,
   rewriteZCodeEndpointUrl,
   sanitizeTelemetryEventDetail,
   type TelemetryEventPayload,
@@ -423,6 +424,9 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
   ): Promise<void> {
     // 构建期未配置事件上报端点时不上报（见 docs/desktop/build-time-optional-capabilities.md）
     if (!REPORT_ENDPOINT) return;
+    // 离线模式：运行时显式关闭事件上报。修复原因：普通构建包的 REPORT_ENDPOINT 是编译期
+    // 注入的官网地址，仅靠 endpoint 解析回退占位 origin 会产生无谓重试；直接不发（specs/offline-mode.md）。
+    if (isOfflineMode()) return;
     // body 的 client_language 与 X-Client-Language 同源，都取发送时刻的界面语言。
     const hostClientLanguage = dependencies.resolveClientLanguage?.()?.trim();
     const context = hostClientLanguage

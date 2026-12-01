@@ -7,6 +7,14 @@ import tailwindcss from "@tailwindcss/vite";
 import { pdfJsCMapsPlugin } from "../ui/vite/pdfJsCMapsPlugin.js";
 import { thirdPartyNoticesVitePlugin } from "../../scripts/third-party-notices.mjs";
 import { resolveRemoteFrontendVersion } from "./vite/remoteFrontendVersion.mjs";
+// 构建期可选能力：让 Web 远程控制页与桌面一致反映"离线构建"标记（ZCODE_OFFLINE_BUILD=1）。
+import {
+  resolveBuildTimeConfig,
+  createBuildTimeConfigDefines,
+} from "../../scripts/build-time-config.mjs";
+const webBuildTimeConfigDefines = createBuildTimeConfigDefines(
+  await resolveBuildTimeConfig(process.env),
+);
 // Bugfix: Vite 配置在 Node 加载期执行，不能导入 @zcode/shared 根入口。
 // 根入口包含 NodeNext 风格的源码 re-export，Node 会按真实文件查找 .js 并在 bootstrap 阶段失败。
 import {
@@ -110,6 +118,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: {
+      ...webBuildTimeConfigDefines,
       __ZCODE_VERSION__: JSON.stringify(
         resolveRemoteFrontendVersion(version, process.env.WEB_REMOTE_FRONTEND_VERSION),
       ),

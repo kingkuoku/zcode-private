@@ -205,6 +205,12 @@ export function createDesktopPlatform(options: {
       Promise.resolve({ autoDownloadAndInstallUpdates: false }),
     setAutoDownloadAndInstallUpdates: (enabled) =>
       window.zcode.setAutoDownloadAndInstallUpdates?.(enabled) ?? Promise.resolve(),
+    // 旧 preload 缺桥时按非离线处理，登录界面不显示开关，避免拨动后无响应。
+    getOfflineOfficialApiState: () =>
+      window.zcode.getOfflineOfficialApiState?.() ??
+      Promise.resolve({ offline: false, allowed: false, envLocked: false }),
+    setOfflineOfficialApiAllowed: (enabled) =>
+      window.zcode.setOfflineOfficialApiAllowed?.(enabled) ?? Promise.resolve(),
     getDesktopSessionActivity: () =>
       window.zcode.getDesktopSessionActivity?.() ??
       Promise.resolve({ runningAgentSessionCount: 0 }),

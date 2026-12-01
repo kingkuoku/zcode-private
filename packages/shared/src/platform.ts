@@ -488,6 +488,16 @@ export interface ZCodeStdioTapDevState {
   statePath: string;
 }
 
+/** 离线模式官网 API 开关的生效态（登录界面 GUI 开关，spec：specs/offline-mode.md 规则 7）。 */
+export interface OfflineOfficialApiState {
+  /** 当前运行时是否离线；false 时 GUI 不显示开关。 */
+  offline: boolean;
+  /** 生效值：启动 env 显式设置 > 持久化设置 > 默认关。 */
+  allowed: boolean;
+  /** 启动 env 显式控制开关，GUI 只读。 */
+  envLocked: boolean;
+}
+
 export type DesktopTitleBarTheme = "light" | "dark" | "system";
 
 export interface WindowScreenshotResult {
@@ -1359,6 +1369,12 @@ export interface IPlatformService {
 
   /** 开发环境 stdio tap proxy 开关状态；非桌面平台可不实现 */
   getZCodeStdioTapDevState?(): Promise<ZCodeStdioTapDevState>;
+
+  /** 读取离线官网 API 开关生效态；非桌面平台不实现，登录界面不显示开关。 */
+  getOfflineOfficialApiState?(): Promise<OfflineOfficialApiState>;
+
+  /** 写入离线官网 API 开关并重启应用生效；仅桌面端实现。 */
+  setOfflineOfficialApiAllowed?(enabled: boolean): Promise<void>;
 
   /** 是否为本地开发运行形态；桌面端用 !app.isPackaged 注入，Web 端可省略。 */
   isLocalDevelopmentRuntime?: boolean;

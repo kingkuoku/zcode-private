@@ -137,4 +137,5 @@ export function registerWebRemoteControlIpcHandlers(
       ? dependencies.webRemoteControlManager.getStatus(win.id)
       : { status: "idle" as const };
   });
+
 }

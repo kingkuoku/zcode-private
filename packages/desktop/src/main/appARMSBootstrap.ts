@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import armsRum from "@arms/rum-electron";
 import { ZCODE_AGENT_LIFECYCLE_LOG_MARKER } from "@zcode/shared/process-diagnostic";
 import {
+  isOfflineMode,
   ZCODE_ARMS_RUM_ENDPOINT,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
   ZCODE_VERSION,
@@ -238,7 +239,9 @@ armsRum.client.useReporter = (reporter) => {
 };
 export const armsInitPromise = armsRum
   .init({
-    enable: ZCODE_ARMS_RUM_ENDPOINT !== "",
+    // 离线模式：运行时也禁用 ARMS 采集。修复原因：普通构建包的 endpoint 是编译期注入的
+    // 官网地址，仅有构建期置空会让 ZCODE_OFFLINE=1 的运行实例继续出网（specs/offline-mode.md）。
+    enable: ZCODE_ARMS_RUM_ENDPOINT !== "" && !isOfflineMode(),
     version: ZCODE_VERSION,
     endpoint: ZCODE_ARMS_RUM_ENDPOINT,
     env: armsRumEnv,

@@ -6,6 +6,7 @@ import type {
   LoadCliMcpFromUserDirectoryResult,
   MigrateLegacyCommonMcpRequest,
   MigrateLegacyCommonMcpResult,
+  OfflineOfficialApiState,
   SaveCliMcpToUserDirectoryRequest,
 } from "./index.js";
 import type { OAuthStateRegistration } from "./oauth.js";
@@ -524,6 +525,10 @@ export const PlatformChannels = {
   GetAutoUpdatePreferences: "zcode:get-auto-update-preferences",
   /** Renderer → Main：写入“自动下载并安装更新”偏好 */
   SetAutoDownloadAndInstallUpdates: "zcode:set-auto-download-and-install-updates",
+  /** Renderer → Main：读取离线官网 API 开关生效态（登录界面 GUI 开关） */
+  GetOfflineOfficialApiState: "zcode:get-offline-official-api-state",
+  /** Renderer → Main：写入离线官网 API 开关，main 持久化后重启应用生效 */
+  SetOfflineOfficialApiAllowed: "zcode:set-offline-official-api-allowed",
   /** Renderer → Main：查询桌面端正在运行的会话数量 */
   GetDesktopSessionActivity: "zcode:get-desktop-session-activity",
   /** Renderer → Main：读取当前窗口页面缩放档位 */
@@ -1399,6 +1404,14 @@ export interface PlatformChannelMap {
     };
   };
   [PlatformChannels.SetAutoDownloadAndInstallUpdates]: {
+    request: boolean;
+    response: void;
+  };
+  [PlatformChannels.GetOfflineOfficialApiState]: {
+    request: void;
+    response: OfflineOfficialApiState;
+  };
+  [PlatformChannels.SetOfflineOfficialApiAllowed]: {
     request: boolean;
     response: void;
   };

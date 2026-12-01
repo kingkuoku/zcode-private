@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { HELPER_APP_NAME } from "@zcode/zcode-cua/broker/helperConstants";
 import { runCommand, runCommandAndReadStdout } from "../../scripts/spawn-command.mjs";
 import { loadBuiltinProviderConfig } from "../../scripts/builtin-provider-config.mjs";
+import { isOfflineBuildEnv } from "../../scripts/build-time-config.mjs";
 import { noticesFileName, stageElectronNotices } from "../../scripts/third-party-notices.mjs";
 import { resolveNativeSearchReleasePlan } from "../../scripts/native-search-tools-config.mjs";
 import { getBuildMetadata } from "./scripts/build-metadata.mjs";
@@ -848,6 +849,16 @@ export default {
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },
+    // 仅离线构建需要随包携带移动端远控页面（本地 HTTP 服务 serve，替代 CDN 加载）；
+    // 常规包走 zcode.z.ai/remote，不必让 web/dist 成为桌面打包的硬依赖。
+    ...(isOfflineBuildEnv()
+      ? [
+          {
+            from: resolve(workspaceRoot, "packages/web/dist"),
+            to: "web-remote-control",
+          },
+        ]
+      : []),
     ...(targetPlatform.os === "darwin"
       ? [
           ...(shouldPackageComputerUseHelper
@@ -1032,7 +1043,7 @@ export default {
       : {}),
   },
   linux: {
-    target: ["AppImage", "deb", "rpm", "pacman"],
+    target: ["AppImage", "deb"],
     artifactName: buildDesktopArtifactName("linux"),
     // desktop 包名是 scoped package（@zcode/desktop），electron-builder 默认会把
     // Linux executable/Icon 推成 @zcodedesktop。部分桌面环境无法按这个 icon name 命中

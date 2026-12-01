@@ -5,6 +5,7 @@ import { join, resolve, win32 } from "node:path";
 import type { ConnectOptions } from "@zcode/server/remote";
 import { listSSHConfigAliasesFromLocalConfig } from "@zcode/services/node";
 import { DEV_HELPER_APP_NAME, HELPER_APP_NAME } from "@zcode/zcode-cua/broker/helperConstants";
+import { isOfflineMode } from "@zcode/shared";
 import {
   ZCODE_APP_VERSION_ENV,
   ZCODE_BUILD_COMMIT_ID_ENV,
@@ -215,6 +216,14 @@ export function resolvePackagedAgentTelemetryEnv(
 ): Record<string, string> {
   if (!compiledEnv) {
     return {};
+  }
+
+  // 离线模式：清空 OTLP 链路追踪上报端点，彻底关闭 agent 遥测出网。
+  if (isOfflineMode()) {
+    const cleaned: Record<string, string> = { ...compiledEnv };
+    delete cleaned.OTEL_EXPORTER_OTLP_ENDPOINT;
+    delete cleaned.OTEL_EXPORTER_OTLP_HEADERS;
+    return cleaned;
   }
 
   // 修复原因：开发版通过启动进程继承 OTLP 配置，正式安装包从 Finder/开始菜单启动时没有

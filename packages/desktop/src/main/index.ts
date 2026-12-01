@@ -161,6 +161,7 @@ import {
   executeDesktopCommand,
   showRendererCrashDialog,
 } from "@desktop/main/desktopCommandHandlers.js";
+import { relaunchDesktopApp } from "./desktopAppRelaunch.js";
 import { clampDesktopZoomLevel, resolveDesktopZoomLevelFromFactor } from "./desktopZoom.js";
 import {
   getDesktopMenuLabel as getDesktopMenuLabelByLocale,
@@ -294,7 +295,13 @@ import {
   createEmbeddedBrowserPermissionUiBridge,
   setActiveEmbeddedBrowserPermissionUiBridge,
 } from "./embeddedBrowserPermissionUiBridge.js";
-import { mapZCodeEnvToArmsRumEnv } from "@zcode/shared";
+import {
+  isOfflineMode,
+  isOfflineOfficialApiAllowed,
+  mapZCodeEnvToArmsRumEnv,
+  resolveOfflineOfficialApiBootstrap,
+  ZCODE_OFFLINE_ALLOW_OFFICIAL_API_ENV,
+} from "@zcode/shared";
 import {
   findWindowsProcessesReferencingResourceMarkers,
   probeWindowsPackagedResourceWritable,
@@ -1346,6 +1353,29 @@ async function setAutoDownloadAndInstallUpdates(enabled: boolean) {
   }
 }
 
+// 启动 env 是否显式控制官网 API 开关；bootstrap 注入前裁决，注入后 process.env 无法再区分来源。
+let offlineOfficialApiEnvLocked = false;
+
+async function getOfflineOfficialApiState() {
+  return {
+    offline: isOfflineMode(),
+    allowed: isOfflineOfficialApiAllowed(),
+    envLocked: offlineOfficialApiEnvLocked,
+  };
+}
+
+async function setOfflineOfficialApiAllowed(enabled: boolean) {
+  // 与 endpoint 切换同路径：设置文件是唯一事实源，Host endpoint env 在 fork 时烘焙，
+  // 没有热更新通道，必须重启让 bootstrap 注入与 Host env 烘焙重新走一遍。
+  await mainSettingService.update({ offlineAllowOfficialApi: enabled });
+  logger.info(
+    `[offline] official API access ${enabled ? "enabled" : "disabled"} via login toggle, relaunching`,
+  );
+  await prepareAppQuit("offline-official-api-toggle");
+  relaunchDesktopApp();
+  app.quit();
+}
+
 async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"): Promise<void> {
   const selection = selectAppShutdownPolicy(activeAppShutdownKind, kind, process.platform);
   activeAppShutdownKind = selection.kind;
@@ -1771,7 +1801,7 @@ async function executeDesktopCommandForApp(
     zcodeEndpointEnvBaseOrigin: resolveZCodeEndpointEnvBaseOrigin(hostProcessLocalEnv),
     onRelaunchApp: async () => {
       await prepareAppQuit("desktop-command-relaunch");
-      app.relaunch();
+      relaunchDesktopApp();
       app.quit();
     },
     beforeClearAllData: () => prepareAppQuit("desktop-command-clear-all-data"),
@@ -2357,6 +2387,16 @@ app.whenReady().then(async () => {
   let bootstrapSettings: AppSettings | undefined;
   try {
     bootstrapSettings = await mainSettingService.get();
+    // GUI 开关启动注入（specs/offline-mode.md 规则 7）：必须先于网络策略与 Host fork，
+    // 让 webRequest 逐请求判定和 buildHostProcessEnv 的 endpoint 烘焙读到同一生效值。
+    const offlineOfficialApiBootstrap = resolveOfflineOfficialApiBootstrap({
+      stored: bootstrapSettings.offlineAllowOfficialApi,
+      env: process.env,
+    });
+    offlineOfficialApiEnvLocked = offlineOfficialApiBootstrap.envLocked;
+    if (offlineOfficialApiBootstrap.envValue !== undefined) {
+      process.env[ZCODE_OFFLINE_ALLOW_OFFICIAL_API_ENV] = offlineOfficialApiBootstrap.envValue;
+    }
     if (bootstrapSettings.dataBaseDir) {
       setDataBaseDir(bootstrapSettings.dataBaseDir);
     }
@@ -2507,7 +2547,11 @@ app.whenReady().then(async () => {
   // 不向 Preview 渠道提供更新。构建期未启用自动更新时同样不更新
   // （见 docs/desktop/build-time-optional-capabilities.md）。
   void initAutoUpdater({
-    enabled: ZCODE_PRODUCT_FLAVOR === "production" && ZCODE_AUTO_UPDATE_ENABLED,
+    enabled:
+      ZCODE_PRODUCT_FLAVOR === "production" &&
+      ZCODE_AUTO_UPDATE_ENABLED &&
+      // 离线模式：彻底关闭自动更新，禁止连接更新 feed（zcode.z.ai）。
+      !isOfflineMode(),
     onBeforeQuitAndInstall: async () => {
       notifyStabilityLifecycle("update_install");
       await prepareAppQuit("auto-update quitAndInstall", "update-install");
@@ -2686,6 +2730,8 @@ app.whenReady().then(async () => {
     openUpdateStatusWindow,
     getAutoUpdatePreferences,
     setAutoDownloadAndInstallUpdates,
+    getOfflineOfficialApiState,
+    setOfflineOfficialApiAllowed,
     getDesktopSessionActivity: () => ({
       runningAgentSessionCount: getRunningAgentSessionCount(),
     }),

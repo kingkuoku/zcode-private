@@ -11,9 +11,14 @@ import {
   RSASSAPSSParams,
 } from "pkijs";
 import { readFileSync } from "node:fs";
-import type { ProxyConfig, Session } from "electron";
+import { app, type ProxyConfig, type Session } from "electron";
 import electronUpdater from "electron-updater";
 import { EMBEDDED_BROWSER_PARTITION } from "./browserDataManager.js";
+import { isOfflineMode, shouldBlockOfflineRequest } from "@zcode/shared";
+import {
+  installGlobalBlockingBeforeRequest,
+  setGlobalBlockingBeforeRequest,
+} from "./observeBeforeRequest.js";
 
 // electron-updater 是 CommonJS；命名导入在正式 ESM 包中会导致主进程加载失败。
 const { autoUpdater } = electronUpdater;
@@ -65,11 +70,50 @@ const USE_CHROMIUM_DEFAULT_VERIFICATION = -3;
 const ACCEPT_CERTIFICATE = 0;
 const MAX_CERTIFICATE_CHAIN_DEPTH = 16;
 
+/** App 拥有的固定分区清单：离线阻断必须覆盖内置浏览器与订阅/激励 webview 的出口。 */
+const APP_OWNED_PARTITION_NAMES = [
+  EMBEDDED_BROWSER_PARTITION,
+  "persist:zcode-coding-plan",
+  "persist:zcode-rewards",
+] as const;
+
+let offlineSessionCreatedHookInstalled = false;
+
+/**
+ * 修复原因：之前阻断 handler 只随观测者（资源管理器采集，懒启动）的 listener 生效，
+ * 采集未开启或停止后 urls 为空过滤器，阻断静默失效；内置浏览器等分区根本没有观测者。
+ * 现在显式对全部 App 会话安装阻断 listener（全量过滤器），并经 session-created 覆盖动态分区。
+ */
+function installOfflineWebRequestBlocking(
+  sessionProvider: DesktopSessionProvider,
+  logger: DesktopNetworkPolicyLogger,
+): void {
+  setGlobalBlockingBeforeRequest((details) => shouldBlockOfflineRequest(details.url));
+  installGlobalBlockingBeforeRequest(sessionProvider.defaultSession.webRequest);
+  for (const partition of APP_OWNED_PARTITION_NAMES) {
+    installGlobalBlockingBeforeRequest(sessionProvider.fromPartition(partition).webRequest);
+  }
+  if (!offlineSessionCreatedHookInstalled) {
+    offlineSessionCreatedHookInstalled = true;
+    app.on("session-created", (created) => {
+      installGlobalBlockingBeforeRequest(created.webRequest);
+    });
+  }
+  logger.info(
+    "[desktop-network] offline mode enabled: default-deny all external requests except local/private and subscription-model providers (every *.z.ai / *.codegeex.cn host blocked)",
+  );
+}
+
 export async function applyDesktopChromiumNetworkPolicies(
   sessionProvider: DesktopSessionProvider,
   settings: DesktopNetworkPolicySettings,
   logger: DesktopNetworkPolicyLogger,
 ): Promise<void> {
+  // 离线模式：默认全拒出网（仅放行本地/私有网段与订阅模型 provider 域），全部 *.z.ai /
+  // *.codegeex.cn 官网子域必挡。规则见 specs/offline-mode.md。
+  if (isOfflineMode()) {
+    installOfflineWebRequestBlocking(sessionProvider, logger);
+  }
   const targets = [
     {
       name: "default-session",

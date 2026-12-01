@@ -275,6 +275,7 @@ export type {
   EmbeddedBrowserSitePermissionUpdateRequest,
   EmbeddedBrowserSitePermissionsSnapshot,
   IPlatformService,
+  OfflineOfficialApiState,
   AppNavigationTarget,
   AppNavigationResult,
   AppNavigationHandler,
@@ -423,3 +424,4 @@ export {
 export * from "./request-security-edition/verification-policy.js";
 
 export * from "./conversation-share-tool-presentation.js";
+export * from "./offline.js";

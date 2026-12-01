@@ -967,6 +967,11 @@ contextBridge.exposeInMainWorld("zcode", {
   /** 写入“自动下载并安装更新”偏好 */
   setAutoDownloadAndInstallUpdates: (enabled: boolean) =>
     ipcRenderer.invoke(PlatformChannels.SetAutoDownloadAndInstallUpdates, enabled),
+  /** 读取离线官网 API 开关生效态（登录界面 GUI 开关） */
+  getOfflineOfficialApiState: () => ipcRenderer.invoke(PlatformChannels.GetOfflineOfficialApiState),
+  /** 写入离线官网 API 开关，main 持久化后重启应用生效 */
+  setOfflineOfficialApiAllowed: (enabled: boolean) =>
+    ipcRenderer.invoke(PlatformChannels.SetOfflineOfficialApiAllowed, enabled),
   getDesktopSessionActivity: () => ipcRenderer.invoke(PlatformChannels.GetDesktopSessionActivity),
   /** 注册自动更新持续状态变化，返回 disposer */
   onUpdateStateChanged: (callback: (payload: UpdateStatePayload) => void): (() => void) => {

@@ -1779,6 +1779,17 @@ const zhCN: Record<string, string> = {
   "login.oauth.loginFailure": "登录失败，请重试",
   "login.oauth.cancel": "取消",
   "login.oauth.retry": "重新登录",
+  "login.offline.officialApi.label": "允许连接官网 API",
+  "login.offline.officialApi.description":
+    "用于登录账号、领取免费额度和订阅模型；遥测与数据上传保持关闭。切换后应用将自动重启。",
+  "login.offline.officialApi.envLocked":
+    "当前由启动环境变量 ZCODE_OFFLINE_ALLOW_OFFICIAL_API 控制，如需修改请调整启动方式。",
+  "login.offline.officialApi.confirmTitle": "切换官网连接需要重启",
+  "login.offline.officialApi.confirmEnableDescription":
+    "重启后放行 Z.ai 官网连接，可登录账号、领取活动额度并使用 Z.ai 订阅模型；遥测与数据上传仍然关闭。",
+  "login.offline.officialApi.confirmDisableDescription":
+    "重启后恢复严格离线，官网连接将被阻断；官网账号登录、活动额度与官网订阅模型将不可用。",
+  "login.offline.officialApi.confirmRestart": "重启应用",
   "login.expired.title": "登录已过期",
   "login.expired.description": "为了保障账号安全，请重新登录。",
   "login.expired.action": "重新登录",
@@ -3031,6 +3042,8 @@ const zhCN: Record<string, string> = {
   "webRemoteControl.failure.connectionRecoveryTimeout":
     "手机端连接恢复超时，当前 Web 远程控制暂时无法继续同步。",
   "webRemoteControl.failure.relayUnavailable": "外部 relay 连接不可用，请确认桌面端在线后重试。",
+  "webRemoteControl.failure.webrtcFailed":
+    "WebRTC 直连建立失败，请重新扫码并确认手机上生成的应答已粘贴回桌面端。",
   "webRemoteControl.failure.unsupportedAction":
     "当前是 Web 远程控制模式，只支持访问桌面端当前窗口已经打开的工作区。",
   "webRemoteControl.failure.unexpectedError": "无法启动移动端远程控制，请回到桌面端重试。",

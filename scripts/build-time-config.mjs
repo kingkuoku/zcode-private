@@ -38,12 +38,25 @@ export async function resolveBuildTimeConfig(
   { defaultsPath = PRIVATE_BUILD_DEFAULTS_PATH } = {},
 ) {
   const defaults = await readPrivateDefaults(defaultsPath);
+  // 离线构建：强制关闭遥测与自动更新，不读取任何内部私有默认值。
+  const offlineBuild = ENABLED_VALUES.has(
+    (env.ZCODE_OFFLINE_BUILD ?? "").trim().toLowerCase(),
+  );
+  if (offlineBuild) {
+    return {
+      armsRumEndpoint: "",
+      telemetryReportEndpoint: "",
+      autoUpdateEnabled: false,
+      offlineBuild: true,
+    };
+  }
   return {
     armsRumEndpoint: pickValue(env, defaults, "ZCODE_ARMS_RUM_ENDPOINT"),
     telemetryReportEndpoint: pickValue(env, defaults, "ZCODE_TELEMETRY_REPORT_ENDPOINT"),
     autoUpdateEnabled: ENABLED_VALUES.has(
       pickValue(env, defaults, "ZCODE_AUTO_UPDATE").toLowerCase(),
     ),
+    offlineBuild: false,
   };
 }
 
@@ -52,5 +65,17 @@ export function createBuildTimeConfigDefines(config) {
     __ZCODE_ARMS_RUM_ENDPOINT__: JSON.stringify(config.armsRumEndpoint),
     __ZCODE_TELEMETRY_REPORT_ENDPOINT__: JSON.stringify(config.telemetryReportEndpoint),
     __ZCODE_AUTO_UPDATE_ENABLED__: JSON.stringify(config.autoUpdateEnabled),
+    // 编译期"离线构建"标记：用 ZCODE_OFFLINE_BUILD=1 构建的包，默认（双击）即离线，
+    // 运行时仍可用 ZCODE_OFFLINE=0 退出离线。见 @zcode/shared offline.ts。
+    __ZCODE_OFFLINE_BUILD_ENABLED__: JSON.stringify(config.offlineBuild),
   };
+}
+
+/**
+ * 桌面构建是否产出"强制离线"包。读取构建进程环境变量 ZCODE_OFFLINE_BUILD。
+ * 离线包会一并关闭远控对 Z.ai relay 的依赖（运行时由 ZCODE_OFFLINE 控制），
+ * 此处仅用于编译期把遥测/更新端点置空。
+ */
+export function isOfflineBuildEnv(env = process.env) {
+  return ENABLED_VALUES.has((env.ZCODE_OFFLINE_BUILD ?? "").trim().toLowerCase());
 }

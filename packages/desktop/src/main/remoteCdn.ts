@@ -1,4 +1,4 @@
-import { ZCODE_VERSION, type ZCodeEnv } from "@zcode/shared";
+import { ZCODE_VERSION, type ZCodeEnv, isOfflineMode } from "@zcode/shared";
 
 declare const __ZCODE_REMOTE_CDN_RELEASE_ROOTS__: readonly string[] | undefined;
 
@@ -44,6 +44,8 @@ export function shouldPreferDomesticRemoteCdn(
 }
 
 export function resolveRemoteCdnBaseUrls(options: ResolveRemoteCdnOptions = {}): string[] {
+  // 离线模式：禁止从远程 CDN 下载 agent runtime / 资源，使用本地打包版本。
+  if (isOfflineMode()) return [];
   const overrideBaseUrl = options.overrideBaseUrl?.trim();
   if (overrideBaseUrl) {
     return [normalizeBaseUrl(overrideBaseUrl)];

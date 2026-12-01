@@ -22,8 +22,12 @@ import {
 } from "@zcode/shared/test-ids";
 import { Alert, AlertDescription } from "./components/ui/alert.js";
 import { Button } from "./components/ui/button.js";
+import { Label } from "./components/ui/label.js";
+import { Switch } from "./components/ui/switch.js";
 import { ZCodeAboutLogo } from "@/components/ui/ZCodeAboutLogo.js";
+import { useConfirmDialog } from "./hooks/useConfirmDialog.js";
 import { useOAuth } from "./hooks/useOAuth.js";
+import { useOfflineOfficialApi } from "./hooks/useOfflineOfficialApi.js";
 import { usePlatform } from "./hooks/usePlatform.js";
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
 import { LoginApiKeyForm } from "./login/LoginApiKeyForm.js";
@@ -248,6 +252,28 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
   const lastAttemptProviderRef = useRef<OAuthProviderMeta["id"] | null>(null);
   const activeLoginEntryAttemptRef = useRef<ActiveLoginEntryAttempt | null>(null);
   const shownLoginErrorRef = useRef<string | null>(null);
+  const confirmDialog = useConfirmDialog();
+  const offlineOfficialApi = useOfflineOfficialApi(active);
+
+  const handleOfflineOfficialApiToggle = useCallback(
+    async (enabled: boolean) => {
+      // 开关切换会重启整个应用；确认前不写盘，避免误触丢失正在进行的登录流程。
+      const confirmed = await confirmDialog({
+        title: intl.formatMessage({ id: "login.offline.officialApi.confirmTitle" }),
+        description: intl.formatMessage({
+          id: enabled
+            ? "login.offline.officialApi.confirmEnableDescription"
+            : "login.offline.officialApi.confirmDisableDescription",
+        }),
+        confirmLabel: intl.formatMessage({ id: "login.offline.officialApi.confirmRestart" }),
+        cancelLabel: intl.formatMessage({ id: "login.oauth.cancel" }),
+      });
+      if (confirmed) {
+        await offlineOfficialApi.setAllowed(enabled);
+      }
+    },
+    [confirmDialog, intl, offlineOfficialApi.setAllowed],
+  );
 
   const finishActiveLoginEntryAttempt = useCallback(
     (status: "succeeded" | "cancelled" | "failed") => {
@@ -652,6 +678,35 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
           </div>
         )}
       </div>
+
+      {/* 离线包专属：官网 API 开关放在状态分支之外，登录失败态也能直接拨动，
+          不必先取消错误流程才能找到开关。在线模式与非桌面平台 offline=false 不渲染。 */}
+      {offlineOfficialApi.offline ? (
+        <div className="space-y-2 rounded-xl border border-border bg-surface px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="login-offline-official-api" className="text-ui-base font-medium">
+              {intl.formatMessage({ id: "login.offline.officialApi.label" })}
+            </Label>
+            <Switch
+              id="login-offline-official-api"
+              checked={offlineOfficialApi.allowed}
+              disabled={
+                offlineOfficialApi.envLocked || offlineOfficialApi.switching || status === "waiting"
+              }
+              onCheckedChange={(checked) => {
+                void handleOfflineOfficialApiToggle(checked === true);
+              }}
+            />
+          </div>
+          <p className="text-ui-xs/relaxed text-foreground-subtle">
+            {intl.formatMessage({
+              id: offlineOfficialApi.envLocked
+                ? "login.offline.officialApi.envLocked"
+                : "login.offline.officialApi.description",
+            })}
+          </p>
+        </div>
+      ) : null}
     </>
   );
 }

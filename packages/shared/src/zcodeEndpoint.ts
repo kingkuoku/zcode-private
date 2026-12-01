@@ -1,6 +1,55 @@
+/* oxlint-disable eslint(max-lines) -- endpoint 表被 Vite Node bootstrap 直接加载，不能运行时 import 兄弟模块，离线开关判定只能内置复制，不为行数拆散加载链。 */
 import type { ZCodeEnv } from "./env.js";
 
+// 修复原因：离线策略判定在 offline.ts，但 Vite 配置在 Node bootstrap 期加载 zcodeEndpoint 时，
+// Node 原生 type-stripping 不做 .js→.ts 重映射，跨文件运行时 import 会 ERR_MODULE_NOT_FOUND。
+// 这里保留只读开关的 bootstrap 复制（同 remoteFrontendVersion 先例）；权威实现仍在 offline.ts，
+// 语义漂移由 packages/shared/test/offline.test.ts 守护。
+const OFFLINE_FLAG_ENABLED_VALUES = new Set(["1", "true", "yes", "on"]);
+declare const __ZCODE_OFFLINE_BUILD_ENABLED__: boolean;
+
+function readEndpointEnvFlag(key: string): boolean {
+  if (typeof process === "undefined" || !process.env) return false;
+  const raw = process.env[key];
+  return raw !== undefined && OFFLINE_FLAG_ENABLED_VALUES.has(raw.trim().toLowerCase());
+}
+
+function isEndpointOfflineMode(): boolean {
+  if (typeof process === "undefined" || !process.env) return false;
+  if (process.env["ZCODE_OFFLINE"] !== undefined) return readEndpointEnvFlag("ZCODE_OFFLINE");
+  return typeof __ZCODE_OFFLINE_BUILD_ENABLED__ !== "undefined"
+    ? __ZCODE_OFFLINE_BUILD_ENABLED__
+    : false;
+}
+
+// 官网云 endpoint 是否被禁：离线且未打开"恢复官网 API"独立开关。
+// bigmodel / 自定义非官网 endpoint 不受此判定影响（离线策略本就放行订阅模型域）。
+function isEndpointOfficialCloudDisabled(): boolean {
+  return isEndpointOfflineMode() && !readEndpointEnvFlag("ZCODE_OFFLINE_ALLOW_OFFICIAL_API");
+}
+
+// offline.ts OFFLINE_BLOCKED_HOST_SUFFIXES 的 bootstrap 复制，仅用于判定哪些 origin 需要占位回退。
+const ENDPOINT_OFFICIAL_HOST_SUFFIXES = ["z.ai", "codegeex.cn"];
+
+// 修复原因：旧实现离线时无差别改写所有 origin，连离线策略放行的 bigmodel 订阅模型 endpoint
+// 也被指到占位地址导致模型不可用；现在只回退官网域（含空/非法值），其余保留原值。
+function resolveOfflineOriginFallback(value: string): string | undefined {
+  if (!isEndpointOfficialCloudDisabled()) return undefined;
+  let host: string;
+  try {
+    host = new URL(value).hostname.toLowerCase();
+  } catch {
+    return OFFLINE_LOCAL_ORIGIN;
+  }
+  const official = ENDPOINT_OFFICIAL_HOST_SUFFIXES.some(
+    (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+  );
+  return official ? OFFLINE_LOCAL_ORIGIN : undefined;
+}
+
 export const DEFAULT_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+/** 离线模式下所有 Z.ai 云 endpoint 回退到的本地占位 origin（无任何监听，请求会快速失败，且会被桌面 webRequest 拦截）。 */
+export const OFFLINE_LOCAL_ORIGIN = "http://127.0.0.1:9";
 export const TEST_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
 export const CODING_PLAN_LOCAL_WEBVIEW_ORIGIN = "http://localhost:3000";
 export const DEFAULT_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
@@ -137,6 +186,8 @@ function readRuntimeZCodeEnvScopedValue(
 
 export function normalizeZCodeEndpointOrigin(value: string): string {
   const trimmed = value.trim();
+  const offlineFallback = resolveOfflineOriginFallback(trimmed);
+  if (offlineFallback !== undefined) return offlineFallback;
   if (!trimmed) {
     throw new Error("ZCode endpoint origin is empty");
   }
@@ -236,6 +287,10 @@ export function resolveWebRemoteControlRelayWsUrl(options?: {
   endpointOrigin?: string | null | undefined;
   overrideUrl?: string | null | undefined;
 }): string {
+  if (isEndpointOfflineMode()) {
+    // 离线模式：不再连 Z.ai relay 中继，改由桌面端本地 P2P 直连（见 webRemoteControlP2P）。
+    return "local://p2p";
+  }
   const overrideUrl = options?.overrideUrl?.trim();
   if (overrideUrl) {
     return overrideUrl;
@@ -364,6 +419,21 @@ export function buildZCodeEndpointUrls(
   origin: string,
   options: BuildZCodeEndpointUrlsOptions = {},
 ): ZCodeEndpointUrls {
+  if (isEndpointOfficialCloudDisabled()) {
+    // 离线且未恢复官网 API：所有 Z.ai 云 endpoint 一律回退到本地占位；relay 改为本地 P2P 标记。
+    return {
+      origin: OFFLINE_LOCAL_ORIGIN,
+      apiBaseUrl: `${OFFLINE_LOCAL_ORIGIN}/api/v1`,
+      remoteUrl: `${OFFLINE_LOCAL_ORIGIN}/remote/v4`,
+      webRemoteCallbackUrl: `${OFFLINE_LOCAL_ORIGIN}/web-remote/callback`,
+      webShareCallbackUrl: `${OFFLINE_LOCAL_ORIGIN}/cn/share/callback`,
+      relayWsUrl: "local://p2p",
+      zcodePlanOpenAiBaseUrl: `${OFFLINE_LOCAL_ORIGIN}/api/v1/zcode-plan`,
+      zcodePlanAnthropicBaseUrl: `${OFFLINE_LOCAL_ORIGIN}/api/v1/zcode-plan/anthropic`,
+      zcodePlanBillingCurrentUrl: `${OFFLINE_LOCAL_ORIGIN}/api/v1/zcode-plan/billing/current`,
+      zcodePlanBillingBalanceUrl: `${OFFLINE_LOCAL_ORIGIN}/api/v1/zcode-plan/billing/balance`,
+    };
+  }
   const normalizedOrigin = normalizeZCodeEndpointOrigin(origin);
   const parsed = new URL(normalizedOrigin);
   const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
@@ -377,7 +447,8 @@ export function buildZCodeEndpointUrls(
     remoteUrl: `${normalizedOrigin}/remote/${remoteVersion}`,
     webRemoteCallbackUrl: `${normalizedOrigin}/remote/v4`,
     webShareCallbackUrl: `${normalizedOrigin}/cn/share/callback`,
-    relayWsUrl: `${wsOrigin}/api/v1/remote/ws2`,
+    // 独立开关只恢复官网 API，不恢复官网 relay 中继：离线时手机远控始终走本地 P2P/WebRTC。
+    relayWsUrl: isEndpointOfflineMode() ? "local://p2p" : `${wsOrigin}/api/v1/remote/ws2`,
     zcodePlanOpenAiBaseUrl: `${normalizedOrigin}/api/v1/zcode-plan`,
     zcodePlanAnthropicBaseUrl: `${normalizedOrigin}/api/v1/zcode-plan/anthropic`,
     zcodePlanBillingCurrentUrl: `${normalizedOrigin}/api/v1/zcode-plan/billing/current`,

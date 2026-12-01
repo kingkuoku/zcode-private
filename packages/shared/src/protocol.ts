@@ -458,4 +458,6 @@ export interface AppSettings {
   };
   /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 ZCODE_BASE_URL env 管理。 */
   zcodeEndpointOrigin?: string;
+  /** 离线模式登录界面「允许连接官网 API」开关；Main 启动时注入 env，切换后重启生效（specs/offline-mode.md 规则 7）。 */
+  offlineAllowOfficialApi?: boolean;
 }
