@@ -182,5 +182,6 @@
   "scripts/preinstalled-tools/catalog.test.ts",
   "scripts/test/audit-conversation-session-json-out.test.mjs",
   "packages/desktop/test/desktopAppRelaunch.test.ts",
-  "packages/shared/test/offline.test.ts"
+  "packages/shared/test/offline.test.ts",
+  "packages/desktop/test/localRelayServerV2.test.ts"
 ]

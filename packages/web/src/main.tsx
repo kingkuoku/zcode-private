@@ -396,8 +396,30 @@ const webRemoteControlStorage: Pick<Storage, "getItem" | "setItem"> = {
   setItem: (key, value) => window.localStorage.setItem(key, value),
 };
 
+// 离线本地 P2P 模式（specs/offline-mode.md 规则 8）：页面由桌面 local relay 托管并带
+// lp2p=1；无官网账号，合成 local 会话跳过 OAuth 登录门。官网域携带该参数不生效，防伪造引导。
+function resolveIsLocalP2PPage(): boolean {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("lp2p") !== "1") return false;
+    const host = url.hostname;
+    return !/(^|\.)z\.ai$/i.test(host) && !/(^|\.)codegeex\.cn$/i.test(host);
+  } catch {
+    return false;
+  }
+}
+const LOCAL_P2P_PAGE = resolveIsLocalP2PPage();
 const remoteEntry = new WebRemoteControlEntry({
-  auth: webAuthService,
+  auth: LOCAL_P2P_PAGE
+    ? {
+        getZCodeJwtToken: () => "local-p2p",
+        getSessionRevision: () => "local-p2p",
+        subscribeSessionChange: () => () => {},
+        getActiveAccount: () => null,
+        startLogin: async () => {},
+        logout: async () => {},
+      }
+    : webAuthService,
   getHref: () => window.location.href,
   replaceHref: (href) => window.history.replaceState(window.history.state, "", href),
   storage: webRemoteControlStorage,

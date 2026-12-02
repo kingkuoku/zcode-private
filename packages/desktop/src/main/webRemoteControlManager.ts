@@ -48,6 +48,10 @@ import {
 } from "@zcode/shared";
 import { WebRemoteControlV2ConnectionError } from "@zcode/shared/web-remote-relay";
 import {
+  startLocalRelayServer,
+  type LocalRelayServerHandle,
+} from "./web-remote-relay-local/index.js";
+import {
   WebRemoteControlDeviceTransport,
   MobilePushConnection,
   type WebRemoteControlDeviceTransportOptions,
@@ -340,6 +344,8 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
   const runtimes = new Map<number, WindowControlRuntime>();
   // 身份绑定与取消令牌覆盖首次启动到连接释放的整个生命周期，不缓存 JWT。
   const windowLifecycles = new Map<number, WindowControlLifecycle>();
+  // 离线 local://p2p 分支（specs/offline-mode.md 规则 8）：每窗口一个本地 relay 实例。
+  const localRelayServers = new Map<number, LocalRelayServerHandle>();
   const authRequiredWindows = new Set<number>();
   let registrationQueue: Promise<unknown> = Promise.resolve();
   const startAuthorizations = new Map<string, WebRemoteControlStartAuthorization>();
@@ -913,6 +919,11 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
   async function stopWindowRuntime(windowId: number, reason: string): Promise<void> {
     windowLifecycles.get(windowId)?.controller.abort();
     windowLifecycles.delete(windowId);
+    const localServer = localRelayServers.get(windowId);
+    if (localServer) {
+      localRelayServers.delete(windowId);
+      await localServer.close().catch(() => {});
+    }
     const runtime = runtimes.get(windowId);
     if (!runtime) {
       return;
@@ -1852,16 +1863,32 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
           }
         };
         const { endpointUrls, login } = await readAuthContext();
-        const relayWsUrl = endpointUrls?.relayWsUrl ?? dependencies.relayWsUrl;
-        const mobileRemoteControlUrl =
-          endpointUrls?.remoteUrl ?? dependencies.mobileRemoteControlUrl;
-        const endpointOrigin = new URL(endpointUrls?.origin ?? mobileRemoteControlUrl).origin;
+        let relayWsUrl = endpointUrls?.relayWsUrl ?? dependencies.relayWsUrl;
+        let mobileRemoteControlUrl = endpointUrls?.remoteUrl ?? dependencies.mobileRemoteControlUrl;
+        // 离线哨兵分支：relayWsUrl === "local://p2p" 时以本地 V2 relay 仿真替换官网 origin，
+        // 合成 local 会话跳过官网 JWT（specs/offline-mode.md 规则 8）；在线路径逻辑不变。
+        const localP2p = relayWsUrl === "local://p2p";
+        let endpointOrigin = new URL(endpointUrls?.origin ?? mobileRemoteControlUrl).origin;
+        let localLogin: WebRemoteControlLogin | undefined = login ?? undefined;
+        if (localP2p) {
+          let server = localRelayServers.get(windowId);
+          if (!server) {
+            server = await startLocalRelayServer({ logger: dependencies.logger });
+            localRelayServers.set(windowId, server);
+          }
+          relayWsUrl = server.relayWsUrl;
+          mobileRemoteControlUrl = server.mobileUrl;
+          endpointOrigin = server.origin;
+          localLogin = { userId: "local-relay", jwt: "local-relay" };
+        }
         assertActive();
-        if (!login?.jwt || !login.userId) {
+        if (!localLogin?.jwt || !localLogin.userId) {
           requireAuthentication(windowId);
           throw new WebRemoteControlV2ConnectionError("auth-required");
         }
-        lifecycle.identity = { userId: login.userId, endpointOrigin };
+        // let 窄化不跨闭包；用 const 捕获门禁通过后的身份，供 currentLogin 复用。
+        const authenticatedLogin = localLogin;
+        lifecycle.identity = { userId: authenticatedLogin.userId, endpointOrigin };
         authRequiredWindows.delete(windowId);
         await dependencies.deviceStorage.clearLegacy();
         assertActive();
@@ -1871,12 +1898,13 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
           dependencies.getClientLanguage,
         );
         const currentLogin = async () => {
+          if (localP2p) return authenticatedLogin;
           const current = await dependencies.getLogin();
           const endpoint = await dependencies.getEndpointUrls?.();
           assertActive();
           if (
             !current?.jwt ||
-            current.userId !== login.userId ||
+            current.userId !== authenticatedLogin.userId ||
             (endpoint && endpoint.origin !== endpointOrigin)
           ) {
             throw new WebRemoteControlV2ConnectionError("auth-required");
