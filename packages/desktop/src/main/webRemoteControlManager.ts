@@ -1915,7 +1915,9 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
           resolveRegistration(
             currentLogin,
             endpointOrigin,
-            force,
+            // 本地 relay 端口随机：持久化的旧 origin 可能恰与新端口相同（缓存陷阱），
+            // 而仿真服务按当前 deviceMid 确定性派生 SID，必须强制重注册保持一致。
+            localP2p ? true : force,
             AbortSignal.any([signal, transportSignal]),
           );
         let deviceSid = "";
